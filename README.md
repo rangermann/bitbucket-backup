@@ -16,20 +16,25 @@ pip install https://github.com/samkuehn/bitbucket-backup/archive/master.zip
 
 ## Quickstart
 ```bash
-bitbucket-backup [-u <bitbucket_username>] [-p <bitbucket_password>] [-k <oauth_key>] [-s <oauth_secret>]
+bitbucket-backup [-u <bitbucket_username>] [-e <atlassian_email>] [-p <api_token>]
   [-l <local_backup_location>] [-t <bitbucket_team>] [-a] [-v] [-q] [-c] [--http] [--skip-password] [--mirror]
   [--prune] [--fetchlfs]
 ```
-Username/password, are needed to access the Bitbucket api to get a repo listing.
-At this time it is not used to do the clone/update.
-Clone/update requires that your ssh keys have been uploaded to Bitbucket.
+Email/API token are needed to access the Bitbucket api to get a repo listing.
+By default they are not used to do the clone/update.
+Clone/update requires that your ssh keys have been uploaded to Bitbucket
+(or pass `--http` to clone over HTTPS using the API token).
 
 You can backup a team's repositories instead of your own by supplying the optional `-t` parameter.
 
-## App passwords
-If would like, you can use app passwords instead of your password used to login to Bitbucket.
-The password must have read repositories permission.
-<https://confluence.atlassian.com/bitbucket/app-passwords-828781300.html>
+## API tokens
+Bitbucket app passwords stopped working in June 2026; scoped API tokens replace them.
+Create one at <https://id.atlassian.com/manage-profile/security/api-tokens>
+("Create API token with scopes", app: Bitbucket) with at least the
+`read:repository:bitbucket` scope.
+
+Note that API calls authenticate with your Atlassian account **email** (`-e`),
+not your Bitbucket username, plus the token (`-p`).
 
 ## Requirements
 

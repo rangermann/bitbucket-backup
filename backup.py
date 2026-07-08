@@ -111,14 +111,24 @@ def fetch_lfs_content(backup_dir):
     exec_cmd(command, stop_on_error=False)
 
 
-def get_repositories(method="GET", username=None, password=None, team=None, data=None):
+def make_auth_header(email, token):
+    """
+    Builds the Basic auth header for the Bitbucket API.
+    API tokens authenticate with the Atlassian account email, not the username.
+    """
+    credentials = "%s:%s" % (email, token)
+    return {
+        "Authorization": "Basic %s"
+        % (base64.b64encode(credentials.encode("utf_8")).decode("utf_8").strip())
+    }
+
+
+def get_repositories(
+    method="GET", username=None, email=None, password=None, team=None, data=None
+):
     url = "https://api.bitbucket.org/2.0/repositories/{}/".format(team or username)
 
-    header = "%s:%s" % (username, password)
-    header = {
-        "Authorization": "Basic %s"
-        % (base64.b64encode(header.encode("utf_8")).decode("utf_8").strip())
-    }
+    header = make_auth_header(email, password)
     request = Request(url, data, header)
     request.get_method = lambda: method
     result = urlopen(request).read().decode("utf-8")
@@ -150,8 +160,8 @@ def clone_repo(
     slug = repo.get("slug")
     owner = repo.get("owner").get("username") or repo.get("owner").get("nickname")
     owner_url = quote(owner)
-    if http and not all((username, password)):
-        exit("Cannot backup via http without username and password" % scm)
+    if http and not password:
+        exit("Cannot backup via http without an API token")
     slug_url = quote(slug)
     command = None
     if scm == "hg":
@@ -169,10 +179,10 @@ def clone_repo(
         if mirror:
             git_command = "git clone --mirror"
         if http:
-            command = "%s https://%s:%s@bitbucket.org/%s/%s.git" % (
+            # API tokens use the static username below instead of the account name
+            command = "%s https://x-bitbucket-api-token-auth:%s@bitbucket.org/%s/%s.git" % (
                 git_command,
-                quote(username),
-                quote(password),
+                quote(password, safe=""),
                 owner_url,
                 slug_url,
             )
@@ -219,7 +229,18 @@ def update_repo(repo, backup_dir, with_wiki=False, prune=False, fetch_lfs=False)
 def main():
     parser = argparse.ArgumentParser(description="Usage: %prog [options] ")
     parser.add_argument("-u", "--username", dest="username", help="Bitbucket username")
-    parser.add_argument("-p", "--password", dest="password", help="Bitbucket password")
+    parser.add_argument(
+        "-e",
+        "--email",
+        dest="email",
+        help="Atlassian account email (used for API authentication)",
+    )
+    parser.add_argument(
+        "-p",
+        "--password",
+        dest="password",
+        help="Bitbucket API token (app passwords stopped working June 2026)",
+    )
     parser.add_argument("-t", "--team", dest="team", help="Bitbucket team")
     parser.add_argument(
         "-l", "--location", dest="location", help="Local backup location"
@@ -284,6 +305,7 @@ def main():
     args = parser.parse_args()
     location = args.location
     username = args.username
+    email = args.email
     password = args.password
     http = args.http
     max_attempts = args.attempts
@@ -300,15 +322,23 @@ def main():
 
     if not username:
         username = input("Enter bitbucket username: ")
+    if not email:
+        # keep old invocations working when the username was given as an email
+        if username and "@" in username:
+            email = username
+        else:
+            email = input("Enter your Atlassian account email: ")
     if not password:
-        password = getpass(prompt="Enter your bitbucket password: ")
+        password = getpass(prompt="Enter your Bitbucket API token: ")
     if not location:
         location = input("Enter local location to backup to: ")
     location = os.path.abspath(location)
 
     # ok to proceed
     try:
-        repos = get_repositories(username=username, password=password, team=team)
+        repos = get_repositories(
+            username=username, email=email, password=password, team=team
+        )
         repos = sorted(repos, key=lambda repo_: repo_.get("name"))
         if not repos:
             print(
@@ -368,7 +398,11 @@ def main():
     except HTTPError as err:
         if err.code == 401:
             exit(
-                "Unauthorized! Check your credentials and try again.", 22
+                "Unauthorized! Since June 2026 Bitbucket requires scoped API tokens: "
+                "create one at https://id.atlassian.com/manage-profile/security/api-tokens "
+                "(scope: read:repository:bitbucket) and pass your Atlassian account "
+                "email via --email and the token via --password.",
+                22,
             )  # EINVAL - Invalid argument
         else:
             exit("Connection Error! Bitbucket returned HTTP error [%s]." % err.code)
