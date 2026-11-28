@@ -187,7 +187,7 @@ def clone_repo(
                 slug_url,
             )
         else:
-            command = "%s git@bitbucket.org:%s/%s.git" % (
+            command = "%s git@ssh.bitbucket.org:%s/%s.git" % (
                 git_command,
                 owner_url,
                 slug_url,
